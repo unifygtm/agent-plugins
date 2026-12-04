@@ -5,12 +5,52 @@ description: Enrichment with Unify; find work emails, phone numbers, firmographi
 
 # Enrichment: adding data to known entities
 
-Enrichment briefs go through `run_agent` (see `agent-runs`). Unify runs managed
-provider waterfalls internally. Don't name a vendor for work emails or phones;
-a named vendor replaces the waterfall instead of adding to it. Describe the
-outcome.
+For work emails and phone numbers of known people, individually or in batches,
+use `create_person_email_enrichment_job` for work email and
+`create_person_phone_enrichment_job` for phone when the corresponding tools
+are available.
 
-## Identifying entities in a brief
+When both fields are requested, start with work email for each person. As soon
+as that lookup finishes, start the same person’s phone lookup with the original
+identifiers and the returned work email in `input.email`. The email gives phone
+providers another way to match the person. If the lookup returns no email,
+continue with the identifiers you have. For phone-only requests, use any
+supplied email directly.
+
+Use `run_agent` (see `agent-runs`) for company and profile enrichment, personal
+email lookups, and explicit email deliverability verification.
+
+## Bulk contact enrichment
+
+Use the supplied list or page through the source DataTable with
+`load_datatable`. Start one job per person and requested field, in batches
+within the client's concurrency limits. Keep each task or job ID associated
+with its source row and collect results from those same jobs.
+
+Treat completion notifications as updates to the same batch. If the client
+has an editable table, update its cells in place. In chat, collect rows
+silently and send one table after every requested lookup has finished,
+including misses. If a batch is taking a while, group completions into an
+occasional count such as “5 of 5 email lookups complete, 3 of 5 phone lookups
+complete.” Share partial rows early if the user asks for them.
+
+## Getting a direct job result
+
+- If the client tracks an MCP task, wait for its result.
+- For multiple standalone `STARTED` responses, use `get_enrichment_jobs` if
+  available. Send up to 100 `{ jobId, kind }` entries in `jobs`; email and
+  phone jobs can be checked together. Use `PERSON_EMAIL_ASYNC` for email and
+  `PERSON_PHONE_ASYNC` for phone. Keep completed results and recheck only
+  entries with `IN_PROGRESS` or `LOOKUP_ERROR` after their `retryAfterMs`.
+- For one standalone job, or if bulk get is unavailable, use
+  `get_enrichment_job` with its `jobId` and `kind`. On `IN_PROGRESS`, wait
+  at least `retryAfterMs` before checking it again. For either tool,
+  `SUCCESS` and `FAILURE` end the lookup.
+
+Leave the provider unset for a direct job and describe the desired outcome
+in an agent brief. Naming a provider replaces the workspace waterfall.
+
+## Identifying entities
 
 Give every identity field you have per entity. Unify uses all of them and fills
 in missing identity fields itself.
@@ -21,8 +61,6 @@ in missing identity fields itself.
   skipped. Use public
   `linkedin.com/in/` URLs, not Sales Navigator links.
 - Company: domain (best) or LinkedIn URL.
-- Bulk: reference an existing DataTable by ID ("enrich every row of table <uuid>
-  with work emails") or paste a short list.
 
 ## What to ask for
 
@@ -56,7 +94,7 @@ on.
 ## Cost control
 
 Contact enrichment bills per field found; misses are free. Other vendor data
-bills per record or per call depending on the source. In bulk briefs, limit
+bills per record or per call depending on the source. For bulk enrichment, limit
 scope: "enrich at most N rows", "email only, skip phones", or "free sources
 only, mark the gaps". "Prefer cheaper providers" lowers the cost of each lookup
 at some loss of coverage; it does not cap the total.
@@ -78,6 +116,6 @@ records.
   enrich a few rows first, review the results with the user, then run the
   remainder. For email and phone a scout is optional, since misses are free;
   use one only to check the hit rate.
-- Results append columns to a DataTable; page with `load_datatable`. If its
-  `metadata.hasActiveJob` is true, enrichment is still filling cells; load it
-  again later rather than reporting empty cells as misses.
+- When an agent run returns a DataTable, page with `load_datatable`. If its
+  `metadata.hasActiveJob` is true, enrichment is still filling cells. Load it
+  again before reporting empty cells as misses.
