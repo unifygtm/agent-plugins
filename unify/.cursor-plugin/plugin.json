@@ -6,6 +6,7 @@
   "homepage": "https://www.unifygtm.com",
   "repository": "https://github.com/unifygtm/agent-plugins",
   "license": "MIT",
+  "logo": "assets/unify-monogram.png",
   "keywords": ["unify", "gtm", "sales", "prospecting", "enrichment", "outbound", "crm"],
   "skills": ["./skills"],
   "mcpServers": "./mcp.cursor.json"
